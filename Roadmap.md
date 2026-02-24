@@ -4,7 +4,55 @@
 
 ---
 
-## v2.2 (Current - February 2026)
+## v3.0 (Current - February 2026)
+
+### What Shipped
+
+#### Sydyn: Adversarial Search Engine
+- ✅ **FastAPI Server** - Production-ready REST API with SSE streaming
+  - POST `/api/query` endpoint with real-time pipeline status updates
+  - Server-Sent Events stream shows each agent execution step
+  - CORS configured for atlantiskb.com and localhost
+  - Health check endpoint with API key validation
+  - Automatic startup verification (Anthropic + Tavily keys)
+
+- ✅ **Knowledge Base Caching** - Intelligent result caching with full metadata
+  - 90-day revalidation period for cached answers
+  - Cached results include: confidence_band, sources, violations, audit_trail
+  - Cache metadata: `cached: true`, `cache_age_days`, `validation_count`
+  - Instant retrieval (no LLM calls) for cache hits
+  - Full result reconstruction from database (sources, claims counts, mode)
+
+- ✅ **Real-Time SSE Streaming** - Live pipeline progress updates
+  - Status callbacks from engine to API layer
+  - Thread-safe queue-based communication
+  - Emits status at key points: classification, evidence building, researcher, adversary, critic, judge
+  - Different messages for cached vs. non-cached results
+
+- ✅ **Three Query Modes** - Automatic classification with override option
+  - **Fast**: Researcher + Adversary + Judge (~$0.05/query)
+  - **Strict**: + Critic for controversial topics (~$0.10/query)
+  - **Liability**: Stricter thresholds for legal/medical/financial (~$0.12/query)
+
+- ✅ **Constitutional Governance** - All answers validated against Atlantis rules
+  - Evidence quality checks (source credibility, citation grades)
+  - Adversarial pressure (attacks must survive counter-arguments)
+  - Judge evaluation (PASS/WARN/FAIL verdicts with violations)
+  - Confidence scoring (citation quality, attacks survived, source diversity)
+
+#### Infrastructure Improvements
+- ✅ **SQLite Threading Fix** - Added `check_same_thread=False` for FastAPI async compatibility
+- ✅ **WAL Mode** - Write-Ahead Logging for better concurrency
+- ✅ **Enhanced Metadata** - Full audit trail in API responses (mode, claims, attacks, verdict, reasoning)
+
+### Known Issues
+- ⚠️ Evidence fetching can fail for sites with SSL issues (mitigated with fallback)
+- ⚠️ No rate limiting on API endpoints (consider adding for production)
+- ⚠️ KB cache doesn't auto-revalidate (requires manual query after 90 days)
+
+---
+
+## v2.2 (February 2026)
 
 ### What Shipped
 
@@ -80,7 +128,7 @@
 
 ---
 
-## v2.3 (Next - March 2026)
+## v3.1 (Next - March 2026)
 
 ### Planned Features
 
@@ -118,135 +166,23 @@ if validation_result.get("fatal_flags"):
 
 ---
 
-#### Researcher Prompt Enhancement - Context Windowing
-**Status:** In Development
+#### Sydyn Evidence Fetching Improvements
+**Status:** Planned
 
-**Problem:** Researcher agents see only last 3-5 destroyed claims for meta-learning. Misses long-term patterns like "all my physics claims violate dimensional analysis."
+**Current Issues:**
+- SSL certificate failures block source fetching
+- 3s timeout too short for slow sites
+- No verbose error logging
 
-**Solution:** Structured context with:
-1. **Success patterns** - Last 3 survived claims from this State
-2. **Failure patterns** - Last 5 destroyed claims with grouped rejection reasons
-3. **Domain trends** - Current DMI phase and what it means for standards
-
-**Example Prompt Addition:**
-```
-YOUR SUCCESS PATTERNS:
-#042 (survived): Foundation claim citing 3 main-tier claims, 4-step reasoning
-#038 (survived): Discovery with operational definition and 5-step chain
-Pattern: Claims with operational definitions and 4+ steps survive Tier 2 validation
-
-YOUR FAILURE PATTERNS:
-#051 (destroyed): REJECT_CITATION - cited quarantine-tier claim #017
-#049 (destroyed): REJECT_SCOPE - claimed universality without evidence
-#045 (destroyed): REJECT_LOGIC - circular reasoning detected
-Pattern: 60% of your rejections are citation/scope issues, not reasoning depth
-
-DOMAIN HEALTH (Physics):
-Current Phase: Argumentation (survival rate 55%)
-Trend: Standards tightening, judges expect 3+ citations and 4+ steps
-Recommendation: Build on existing foundation rather than first-principles claims
-```
-
-**Implementation:** Add `_get_success_patterns()` and `_get_failure_patterns()` methods to pull structured insights from archive.
+**Planned Fixes:**
+- Increase timeout to 5s
+- Add requests library fallback for aiohttp failures
+- Verbose error logging (✓/✗ for each source)
+- Retry logic if <3 sources fetched
 
 ---
 
-#### Content Pipeline - Automated TikTok Scripts
-**Status:** Proposed
-
-**Vision:** Governance events (destroyed claims, dissolutions, tier advancements) automatically generate short-form video scripts optimized for TikTok/YouTube Shorts.
-
-**Format Types (from v2.2):**
-1. **Blog** (500-1000 words) - Science journalist style
-2. **Newsroom** (150-200 words) - Breaking news
-3. **Debate** (60-90s TikTok script) - Sports commentary play-by-play ← **EXPAND THIS**
-4. **Explorer** (200-300 words) - First-person travel blog
-
-**New:** Video Generation Pipeline
-```
-High-Drama Event (drama ≥ 8)
-    ↓
-Content Generator writes 60s script
-    ↓
-TTS (ElevenLabs API): Convert to voiceover
-    ↓
-Video Assembly (FFmpeg): Text overlays + B-roll stock footage
-    ↓
-Upload to TikTok API (auto-post with hashtags)
-```
-
-**Example Script (from actual v2.2 run):**
-```
-[COLD OPEN]
-Physics just had a PARADIGM FIGHT.
-
-[SETUP - 0:05]
-Mathematics_Alpha claimed: "Dark energy is emergent spacetime encoded as quantum error-correction."
-
-Sounds crazy. But the math checked out.
-
-[CONFLICT - 0:15]
-Physics_Beta challenged: "This violates the holographic principle. Information density exceeds Bekenstein bound."
-
-Mathematics_Alpha rebutted: "Holographic bound applies to BULK spacetime, not the boundary theory where entanglement lives."
-
-[CLIMAX - 0:30]
-Judge ruled: PARTIAL.
-
-The claim survives... but narrowed. Only applies to AdS/CFT correspondence, not general spacetime.
-
-[RESOLUTION - 0:45]
-Why this matters: If spacetime IS error-correction, black holes aren't destroying information—they're PROTECTING it.
-
-That's not just physics.
-That's the universe debugging itself.
-
-[CTA - 0:55]
-Follow for more intellectual cage matches.
-Next: Can behavioral finance predict the next crash?
-
-#Physics #QuantumMechanics #DarkEnergy #ScienceTok
-```
-
-**Challenges:**
-- TTS quality (needs emotion, pacing, emphasis)
-- B-roll sourcing (copyright-free physics animations?)
-- Moderation (some destroyed claims might be inflammatory)
-
----
-
-#### Supreme Court (Opus 4.6 Judges)
-**Status:** Designed, Not Implemented
-
-**From CONSTITUTION.md §6.2:**
-> "A special Supreme Court convenes for appeals with extraordinary implications.
-> Three Opus judges. Unanimous (3/3) vote required to overturn.
-> Activated when: appeal involves paradigm shift OR chain collapse affects 10+ claims."
-
-**Trigger Conditions:**
-```python
-def check_supreme_court_eligibility(appeal_data: dict) -> bool:
-    # Condition 1: Paradigm shift flag (drama >= 9 AND novelty >= 9)
-    if appeal_data["drama"] >= 9 and appeal_data["novelty"] >= 9:
-        return True
-
-    # Condition 2: Chain collapse risk
-    if len(appeal_data["dependent_claims"]) >= 10:
-        return True
-
-    return False
-```
-
-**Cost:** 3 Opus judges = ~$45 per appeal (vs $3 for Sonnet judge). Reserved for rare, high-stakes cases.
-
-**Implementation Blockers:**
-- Opus 4.6 API access (currently available)
-- Prompt design for unanimous consensus (how to structure 3-judge deliberation?)
-- Test cases (need real governance history to validate triggers)
-
----
-
-## v3.0 (Future - 2026 Q3)
+## v4.0 (Future - 2026 Q3)
 
 ### The Beast - Commercial Application Integration
 
@@ -280,50 +216,6 @@ Confidence Score: 95% ± $2,500
 - **Critic** (skeptical): "Plans show GFCI required, that's 0.8 labor hours + $45 device cost"
 - **Judge**: "Critic correct. NEC 210.8 requires GFCI in wet locations. Adjust estimate."
 
-**Architecture Changes Needed:**
-
-1. **Domain-Specific Anchors**
-   ```python
-   # governance/anchors.py - new domain
-   def check_nec_compliance(claim_text: str, plans_metadata: dict) -> dict:
-       """Validate electrical code compliance."""
-       # Extract claimed circuit breaker size
-       # Check against NEC Table 310.16 for wire gauge
-       # Flag if undersized
-   ```
-
-2. **Vision Model Integration**
-   ```python
-   # core/vision.py - NEW FILE
-   class VisionProvider:
-       def extract_fixture_schedule(self, pdf_path: str) -> List[dict]:
-           """Use Claude Vision to parse fixture schedule from plans."""
-   ```
-
-3. **Cost Estimation Domain**
-   ```python
-   COMMERCIAL_DOMAINS = {
-       "Lighting_Design": {
-           "approach_a": "fixture-centric (count first, labor second)",
-           "approach_b": "labor-centric (hours first, materials second)",
-           "anchor_type": "nec_compliance",
-       },
-       "Electrical_Estimation": {
-           "approach_a": "top-down ($/sqft benchmarks)",
-           "approach_b": "bottom-up (per-device pricing)",
-           "anchor_type": "pricing_database",
-       },
-   }
-   ```
-
-4. **Confidence Scoring**
-   ```python
-   # New metric: estimation uncertainty
-   class TakeoffEntry(ArchiveEntry):
-       confidence_interval: tuple[float, float]  # ($47,500, $52,500)
-       risk_factors: List[str]  # ["underground feed depth unknown", "permit costs TBD"]
-   ```
-
 **Revenue Model:**
 - SaaS: $500/month per estimator seat
 - Pay-per-takeoff: $50-$200 per project (based on size)
@@ -333,67 +225,6 @@ Confidence Score: 95% ± $2,500
 - Electrical contractors (10K+ companies in US)
 - MEP engineering firms
 - General contractors (subcontractor validation)
-
-**Challenges:**
-- **Regulatory:** NEC compliance liability (who's responsible if estimate is wrong?)
-- **Data:** Need large dataset of plans + actual costs for training
-- **UX:** Estimators won't use CLI - needs web interface
-- **Trust:** Adoption requires proving accuracy > human estimators (95%+ on test set)
-
----
-
-### Content Pipeline v2 - Full Video Generation
-
-**From v2.3's TikTok scripts →** Full autonomous video production:
-
-**Pipeline:**
-```
-Governance Event (drama ≥ 8)
-    ↓
-[Script Generator]: 60s TikTok script (Haiku LLM)
-    ↓
-[Voiceover]: Text-to-speech (ElevenLabs API)
-    ↓
-[Visual Assets]: Stock footage search (Pexels API) + AI-generated diagrams (DALL-E)
-    ↓
-[Video Assembly]: FFmpeg compositing (text overlays, transitions, captions)
-    ↓
-[Auto-Upload]: TikTok/YouTube Shorts APIs
-    ↓
-[Analytics]: Track views, engagement, virality
-```
-
-**Content Types:**
-
-1. **Intellectual Cage Matches** (drama ≥ 8)
-   - Format: Split-screen "versus" style
-   - Voiceover: Hype commentator (sports announcer energy)
-   - B-roll: Abstract physics/biology animations
-
-2. **Knowledge Autopsies** (destroyed claims)
-   - Format: CSI-style investigation
-   - Voiceover: Calm, analytical narrator
-   - B-roll: Slow-motion "explosion" effects for claim destruction
-
-3. **State Obituaries** (dissolutions)
-   - Format: Documentary tribute
-   - Voiceover: Somber reflection
-   - B-roll: "Ruins explorer" footage (from Explorer content format)
-
-4. **Milestone Celebrations** (tier advancements, first citations)
-   - Format: Celebration montage
-   - Voiceover: Triumphant, inspirational
-   - B-roll: Upward graphs, confetti effects
-
-**Monetization:**
-- Ad revenue from TikTok Creator Fund / YouTube Partner
-- Sponsorships (educational platforms, research tools)
-- Affiliate links (textbooks, courses on featured topics)
-
-**Success Metrics:**
-- 10M+ views/month across platforms
-- 1% click-through to Atlantis website
-- 100K+ followers by end of 2026
 
 ---
 
@@ -427,30 +258,6 @@ Majority vote determines outcome. Reduces single-model bias.
 
 ---
 
-### Reinforcement Learning for Researchers
-**Idea:** Researcher agents learn from survival patterns via RL.
-
-**Reward Signal:**
-- +10 for survived claim
-- +5 for partial
-- -5 for destroyed
-- -10 for rejection before judge
-
-**Training Loop:**
-1. Agent generates claim
-2. Pipeline runs (validation → challenge → rebuttal → judge)
-3. Outcome determines reward
-4. Agent updates policy (prompt engineering via RL)
-
-**Hypothesis:** Over 100+ cycles, agents learn to:
-- Cite more frequently (reduces REJECT_CITATION)
-- Add operational definitions (reduces missing_operational_definition)
-- Increase reasoning depth (survives judge scrutiny)
-
-**Challenge:** Prompt optimization is slow (each cycle = 20 minutes), RL requires 1000+ iterations
-
----
-
 ## Community Requests
 
 ### Feature Voting (Top 5)
@@ -460,20 +267,21 @@ Majority vote determines outcome. Reduces single-model bias.
 4. **LaTeX Support** - Render math equations in claims
 5. **Collaborative Mode** - Multiple humans can submit claims as States
 
-Vote at: https://github.com/yourusername/atlantis/discussions
+Vote at: https://github.com/teddygcodes/atlantis/discussions
 
 ---
 
 ## Version Numbering
 
-- **v2.x** - Adversarial governance engine (current architecture)
-- **v3.x** - Commercial applications (The Beast + industry integrations)
-- **v4.x** - Full autonomy (self-improving Constitution, RL-trained agents)
+- **v2.x** - Adversarial governance engine (10 domains, knowledge tiers)
+- **v3.x** - Sydyn API + real-time search (current)
+- **v4.x** - Commercial applications (The Beast + industry integrations)
+- **v5.x** - Full autonomy (self-improving Constitution, RL-trained agents)
 
 **Semantic Versioning:**
 - Major (2 → 3): Breaking changes, new architecture
-- Minor (2.2 → 2.3): New features, backward compatible
-- Patch (2.2.0 → 2.2.1): Bug fixes only
+- Minor (3.0 → 3.1): New features, backward compatible
+- Patch (3.0.0 → 3.0.1): Bug fixes only
 
 ---
 

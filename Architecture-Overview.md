@@ -106,6 +106,14 @@ atlantis/
 ├── config/
 │   └── settings.py        # Model allocation, token values, tiers
 │
+├── sydyn/                 # Adversarial search engine
+│   ├── api.py             # FastAPI server with SSE streaming
+│   ├── engine.py          # Query orchestration + KB caching
+│   ├── agents.py          # Researcher, Adversary, Critic, Judge
+│   ├── evidence.py        # Web search + source fetching
+│   ├── constitution.py    # Constitutional rules enforcement
+│   └── schema.py          # SQLite persistence layer
+│
 ├── runs/
 │   └── <timestamp>/       # Each engine run preserved
 │       ├── archive.json
@@ -117,6 +125,85 @@ atlantis/
 ├── components/            # React components
 ├── lib/data.ts            # Generated from archive.json
 └── generate_site_data.py  # Archive → TypeScript pipeline
+```
+
+## Sydyn API Architecture
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    Frontend (React)                      │
+│              POST /api/query with SSE                    │
+└────────────────────┬────────────────────────────────────┘
+                     │
+                     ↓
+┌─────────────────────────────────────────────────────────┐
+│              FastAPI Server (sydyn/api.py)               │
+│  - SSE streaming with real-time status updates          │
+│  - CORS configured for atlantiskb.com                    │
+│  - Health check endpoint                                 │
+└────────────────────┬────────────────────────────────────┘
+                     │
+                     ↓
+┌─────────────────────────────────────────────────────────┐
+│           Sydyn Engine (sydyn/engine.py)                 │
+│  - Query classification (fast/strict/liability)          │
+│  - Knowledge base caching with metadata                  │
+│  - Pipeline orchestration                                │
+└────────────────────┬────────────────────────────────────┘
+                     │
+        ┌────────────┼────────────┐
+        ↓            ↓            ↓
+┌─────────────┐ ┌─────────┐ ┌──────────┐
+│  Evidence   │ │  Agents │ │   Judge  │
+│  Builder    │ │ (R/A/C) │ │ Evaluator│
+│             │ │         │ │          │
+│ - Tavily   │ │ - LLM   │ │ - Const. │
+│ - Fetch    │ │ - Grade │ │ - Verdict│
+│ - Score    │ │ - Cite  │ │          │
+└─────────────┘ └─────────┘ └──────────┘
+        │            │            │
+        └────────────┼────────────┘
+                     ↓
+        ┌────────────────────────┐
+        │  SQLite Database       │
+        │  - Queries             │
+        │  - Claims              │
+        │  - Sources             │
+        │  - Citations           │
+        │  - KB cache            │
+        └────────────────────────┘
+```
+
+### Sydyn Pipeline Flow
+
+1. **Query Classification** - Haiku determines fast/strict/liability mode
+2. **KB Check** - Instant return if cached (with full metadata)
+3. **Evidence Building** - Web search + source fetching + credibility scoring
+4. **Researcher** - Drafts claims with citations to evidence
+5. **Adversary** - Generates counter-arguments attacking claims
+6. **Critic** (strict/liability only) - Addresses adversary attacks
+7. **Judge** - Evaluates against constitutional rules, issues verdict
+8. **Confidence** - Scores based on citation quality, attacks survived, violations
+9. **KB Storage** - Caches result with metadata for 90-day revalidation
+
+### Real-Time SSE Streaming
+
+The API emits status updates as the pipeline executes:
+
+```
+data: {"type":"status","message":"Initializing Sydyn pipeline..."}
+data: {"type":"status","message":"Checking knowledge base..."}
+data: {"type":"status","message":"Classifying query..."}
+data: {"type":"status","message":"Query classified as FAST mode"}
+data: {"type":"status","message":"Building evidence pack..."}
+data: {"type":"status","message":"Researcher drafting claims..."}
+data: {"type":"status","message":"Researcher drafted 3 claims"}
+data: {"type":"status","message":"Adversary generating counter-arguments..."}
+data: {"type":"status","message":"Adversary generated 2 attacks"}
+data: {"type":"status","message":"Judge evaluating..."}
+data: {"type":"status","message":"Judge verdict: PASS"}
+data: {"type":"result","data":{...}}
+data: {"type":"done"}
 ```
 
 ## Data Flow
@@ -133,6 +220,17 @@ lib/data.ts                    (TypeScript data layer)
 Next.js pages                  (React components)
     ↓
 Vercel deployment              (atlantiskb.com auto-updates)
+
+
+Sydyn Query
+    ↓
+FastAPI SSE stream             (Real-time status updates)
+    ↓
+Sydyn Engine                   (Adversarial pipeline)
+    ↓
+SQLite DB                      (Query cache + audit trail)
+    ↓
+Frontend                       (Answer + confidence + sources)
 ```
 
 ## Key Principles
@@ -142,3 +240,5 @@ Vercel deployment              (atlantiskb.com auto-updates)
 3. **Adversarial validation** — Every surviving claim was attacked and defended.
 4. **Constitutional constraints** — States can't change rules, only operate within them.
 5. **Economic pressure** — Token budget enforces quality (States die if they produce garbage).
+6. **Real-time transparency** — Sydyn API streams pipeline progress for visibility.
+7. **Knowledge caching** — Validated answers cached with full metadata for instant retrieval.
