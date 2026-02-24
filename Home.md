@@ -45,5 +45,5 @@ See [Running Atlantis](Running-Atlantis#running-sydyn-api) for API usage instruc
 
 ---
 
-**Current Version:** v2.2
+**Current Version:** v3.0
 **Last Updated:** February 2026
